@@ -1,0 +1,9 @@
+{
+  "token": "ISI_TOKEN_DARI_BOTFATHER",
+  "admins": "123456789",
+  "host": "192.168.88.1",
+  "port": "8728",
+  "user": "botTG",
+  "password": "ISI_PASSWORD_ROUTER",
+  "ssl": false
+}

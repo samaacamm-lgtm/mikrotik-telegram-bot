@@ -1101,33 +1101,154 @@ class Bot(threading.Thread):
 
 # ------------------------------------------------------------------ GUI
 def main():
+    import ctypes
     import tkinter as tk
-    from tkinter import ttk, scrolledtext, messagebox
+    from tkinter import messagebox, ttk
+
+    # Palet: hitam keunguan, ungu gelap, satu aksen violet
+    BG, FIELD, RAISED, LINE = "#09060F", "#1A1030", "#2A1750", "#2B1D4A"
+    VIOLET, VIOLET_HI, ORCHID = "#7C3AED", "#8B5CF6", "#A78BFA"
+    TEXT, MUTED, OK, BAD, WARN = "#E9E3FA", "#8E82AD", "#4ADE80", "#F87171", "#FBBF24"
+    UI, UI_B, UI_S = ("Segoe UI", 10), ("Segoe UI Semibold", 10), ("Segoe UI", 9)
 
     cfg = load_cfg()
     root = tk.Tk()
     root.title("MikroTik Telegram Bot")
-    root.geometry("580x560")
-    logq, bot, fields = queue.Queue(), {"t": None}, {}
+    root.configure(bg=BG)
+    w, h = 680, 700
+    root.geometry(f"{w}x{h}+{(root.winfo_screenwidth() - w) // 2}+{max(0, (root.winfo_screenheight() - h) // 2 - 20)}")
+    try:  # title bar gelap (Windows 10/11)
+        root.update()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        for attr in (20, 19):
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(ctypes.c_int(1)), 4)
+        root.update()
+    except Exception:
+        pass
 
-    frm = ttk.Frame(root, padding=10)
-    frm.pack(fill="x")
-    rows = [("Bot Token", "token"), ("ID Telegram admin (pisah koma)", "admins"),
-            ("IP MikroTik", "host"), ("Port API", "port"),
-            ("Username", "user"), ("Password", "password")]
-    for i, (label, key) in enumerate(rows):
-        ttk.Label(frm, text=label).grid(row=i, column=0, sticky="w", pady=2)
+    st = ttk.Style()
+    st.theme_use("clam")
+    st.configure("Vertical.TScrollbar", background=RAISED, troughcolor="#0D0818", bordercolor="#0D0818",
+                 arrowcolor=ORCHID, lightcolor=RAISED, darkcolor=RAISED, relief="flat")
+    st.map("Vertical.TScrollbar", background=[("active", VIOLET)])
+    st.configure("V.TCheckbutton", background=BG, foreground=TEXT, font=UI, focuscolor=BG,
+                 indicatorbackground=FIELD, indicatorforeground="#FFFFFF",
+                 upperbordercolor="#5B4A8A", lowerbordercolor="#5B4A8A")
+    st.map("V.TCheckbutton", background=[("active", BG)],
+           indicatorbackground=[("selected", VIOLET), ("!selected", FIELD)])
+
+    logq, bot, fields = queue.Queue(), {"t": None, "state": None}, {}
+
+    def log(msg, tag=None):
+        if tag is None:
+            if msg.startswith("✔"):
+                tag = "ok"
+            elif msg.startswith(("✘", "Gagal", "Telegram error", "Koneksi Telegram")):
+                tag = "bad"
+            elif msg.startswith("DITOLAK"):
+                tag = "warn"
+            elif msg.startswith("Bot "):
+                tag = "info"
+        logq.put((time.strftime("%H:%M:%S"), msg, tag))
+
+    # ---- header: satu-satunya elemen yang dibuat mencolok
+    head = tk.Canvas(root, height=80, bg=BG, highlightthickness=0)
+    head.pack(fill="x")
+    head.create_text(26, 30, anchor="w", text="MikroTik Telegram Bot", fill="#FFFFFF", font=("Segoe UI Semibold", 18))
+    head.create_text(27, 56, anchor="w", text="Atur router MikroTik dari chat Telegram", fill="#C4B5FD", font=UI)
+    head.create_rectangle(0, 78, 4000, 80, fill=VIOLET, outline=VIOLET)
+    dot = head.create_oval(0, 0, 0, 0, fill=MUTED, outline="")
+    stxt = head.create_text(0, 0, anchor="e", text="Bot mati", fill=TEXT, font=UI_B)
+
+    def layout_status():
+        head.coords(stxt, head.winfo_width() - 26, 30)
+        x0 = head.bbox(stxt)[0]
+        head.coords(dot, x0 - 18, 25, x0 - 8, 35)
+
+    def set_status(text, color):
+        head.itemconfig(stxt, text=text)
+        head.itemconfig(dot, fill=color)
+        layout_status()
+
+    def paint(_=None):
+        head.delete("g")
+        wd, a, b = max(head.winfo_width(), 1), (9, 6, 15), (40, 18, 86)
+        for x in range(0, wd, 3):
+            c = "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * x / wd) for i in range(3))
+            head.create_rectangle(x, 0, x + 3, 78, fill=c, outline=c, tags="g")
+        head.tag_lower("g")
+        layout_status()
+    head.bind("<Configure>", paint)
+
+    # ---- footer (dipasang dulu supaya selalu di dasar jendela)
+    foot = tk.Frame(root, bg=BG)
+    foot.pack(side="bottom", fill="x")
+    tk.Frame(foot, bg=LINE, height=1).pack(fill="x")
+    cr = tk.Frame(foot, bg=BG)
+    cr.pack(pady=8)
+    tk.Label(cr, text="Credit by ", bg=BG, fg=MUTED, font=UI_S).pack(side="left")
+    tk.Label(cr, text="Fardan", bg=BG, fg=ORCHID, font=("Segoe UI Semibold", 9)).pack(side="left")
+
+    body = tk.Frame(root, bg=BG)
+    body.pack(fill="both", expand=True, padx=26, pady=(8, 0))
+
+    def section(title, action=None, extra=None):
+        f = tk.Frame(body, bg=BG)
+        f.pack(fill="x", pady=(8, 0))
+        row = tk.Frame(f, bg=BG)
+        row.pack(fill="x")
+        tk.Label(row, text=title, bg=BG, fg=ORCHID, font=("Segoe UI Semibold", 12)).pack(side="left")
+        if action:
+            lb = tk.Label(row, text=action[0], bg=BG, fg=MUTED, font=UI_S, cursor="hand2")
+            lb.pack(side="right")
+            lb.bind("<Button-1>", lambda e: action[1]())
+            lb.bind("<Enter>", lambda e: lb.config(fg=ORCHID))
+            lb.bind("<Leave>", lambda e: lb.config(fg=MUTED))
+        if extra:
+            extra(row)
+        tk.Frame(row, bg=LINE, height=1).pack(side="left", fill="x", expand=True, padx=(12, 12), pady=(3, 0))
+        return f
+
+    def cell(parent, label, key, show="", hint=None):
+        c = tk.Frame(parent, bg=BG)
+        top = tk.Frame(c, bg=BG)
+        top.pack(fill="x")
+        tk.Label(top, text=label, bg=BG, fg=MUTED, font=UI_S).pack(side="left")
+        if hint:
+            tk.Label(top, text=hint, bg=BG, fg="#6B5E8C", font=("Segoe UI", 8)).pack(side="right")
         v = tk.StringVar(value=str(cfg[key]))
         fields[key] = v
-        ttk.Entry(frm, textvariable=v, width=44,
-                  show="*" if key in ("password", "token") else "").grid(row=i, column=1, padx=6, pady=2)
+        e = tk.Entry(c, textvariable=v, show=show, bg=FIELD, fg=TEXT, insertbackground=ORCHID,
+                     selectbackground=VIOLET, selectforeground="#FFFFFF", relief="flat", bd=0,
+                     highlightthickness=1, highlightbackground=LINE, highlightcolor=VIOLET, font=UI)
+        e.pack(fill="x", ipady=5, pady=(3, 0))
+        if show:
+            t = tk.Label(c, text="Lihat", bg=FIELD, fg=ORCHID, font=("Segoe UI", 8), cursor="hand2")
+            t.place(in_=e, relx=1, x=-10, rely=0.5, anchor="e")
+
+            def flip(_=None, e=e, t=t):
+                hidden = e.cget("show") != ""
+                e.config(show="" if hidden else "•")
+                t.config(text="Sembunyikan" if hidden else "Lihat")
+            t.bind("<Button-1>", flip)
+        return c
+
+    s1 = section("Telegram")
+    cell(s1, "Bot token", "token", "•", "dibuat lewat @BotFather").pack(fill="x", pady=(6, 0))
+    cell(s1, "ID Telegram admin", "admins", hint="kirim .id ke bot untuk melihat ID, pisah koma").pack(fill="x", pady=(8, 0))
+
     ssl_v = tk.BooleanVar(value=bool(cfg["ssl"]))
-    ttk.Checkbutton(frm, text="Pakai API-SSL (port 8729)", variable=ssl_v).grid(
-        row=len(rows), column=1, sticky="w")
+    s2 = section("MikroTik", extra=lambda r: ttk.Checkbutton(
+        r, text="Pakai API-SSL (port 8729)", variable=ssl_v, style="V.TCheckbutton").pack(side="right"))
+    g = tk.Frame(s2, bg=BG)
+    g.pack(fill="x", pady=(6, 0))
+    g.columnconfigure((0, 1), weight=1, uniform="c")
+    cell(g, "IP router", "host").grid(row=0, column=0, sticky="new", padx=(0, 8))
+    cell(g, "Port API (bawaan 8728)", "port").grid(row=0, column=1, sticky="new", padx=(8, 0))
+    cell(g, "Username", "user").grid(row=1, column=0, sticky="new", padx=(0, 8), pady=(8, 0))
+    cell(g, "Password", "password", "•").grid(row=1, column=1, sticky="new", padx=(8, 0), pady=(8, 0))
 
-    def log(msg):
-        logq.put(time.strftime("%H:%M:%S  ") + msg)
-
+    # ---- aksi
     def apply():
         c = {k: v.get().strip() for k, v in fields.items()}
         c["ssl"] = ssl_v.get()
@@ -1139,15 +1260,19 @@ def main():
     def start():
         c = apply()
         if not c["token"] or not c["admins"]:
-            return messagebox.showwarning("Lengkapi data", "Bot Token dan ID Telegram admin wajib diisi.")
+            return messagebox.showwarning("Data belum lengkap", "Isi Bot token dan ID Telegram admin dulu.")
         if bot["t"] and bot["t"].is_alive():
-            return log("Bot masih berjalan / sedang berhenti, tunggu sebentar.")
+            return log("Bot masih berjalan atau sedang berhenti, tunggu sebentar.", "warn")
         bot["t"] = Bot(c, log)
         bot["t"].start()
 
     def stop():
         if bot["t"]:
             bot["t"].stop_ev.set()
+
+    def save():
+        apply()
+        log("Pengaturan disimpan.", "dim")
 
     def test():
         apply()
@@ -1158,31 +1283,74 @@ def main():
             except Exception as e:
                 msg = f"✘ Gagal konek MikroTik: {scrub(e)}"
                 if any(c in str(e) for c in ("10051", "10060", "10061")):
-                    msg += "\n   → PC belum satu jaringan dengan router. Atur IP PC ke 192.168.88.x dan cek kabel."
+                    msg += "\n   PC belum satu jaringan dengan router. Atur IP PC ke 192.168.88.x dan cek kabel."
                 elif "invalid user name or password" in str(e):
-                    msg += "\n   → Username/password tidak cocok dengan user di MikroTik (cek: /user print)."
+                    msg += "\n   Username atau password tidak cocok dengan user di MikroTik (cek: /user print)."
                 elif "WRONG_VERSION_NUMBER" in str(e):
-                    msg += "\n   → Matikan centang API-SSL, atau pakai port 8729."
+                    msg += "\n   Matikan centang API-SSL, atau pakai port 8729."
                 log(msg)
         threading.Thread(target=job, daemon=True).start()
 
-    btns = ttk.Frame(root, padding=(10, 0))
-    btns.pack(fill="x")
-    for text, fn in (("Tes Koneksi", test), ("Simpan", lambda: (apply(), log("Config disimpan."))),
-                     ("▶ Mulai Bot", start), ("■ Stop", stop)):
-        ttk.Button(btns, text=text, command=fn).pack(side="left", padx=3, pady=6)
+    bar = tk.Frame(body, bg=BG)
+    bar.pack(fill="x", pady=(14, 0))
 
-    box = scrolledtext.ScrolledText(root, height=16, state="disabled")
-    box.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+    def btn(text, cmd, kind="ghost"):
+        base, hover, fg, edge = {
+            "primary": (VIOLET, VIOLET_HI, "#FFFFFF", VIOLET),
+            "ghost": (BG, RAISED, TEXT, LINE),
+            "danger": (BG, "#2A0F1E", BAD, "#4A1B33")}[kind]
+        b = tk.Button(bar, text=text, command=cmd, bg=base, fg=fg, activebackground=hover, activeforeground=fg,
+                      relief="flat", bd=0, padx=18, pady=8, font=UI_B, cursor="hand2",
+                      highlightthickness=1, highlightbackground=edge, highlightcolor=edge)
+        b.bind("<Enter>", lambda e: b.config(bg=hover))
+        b.bind("<Leave>", lambda e: b.config(bg=base))
+        return b
+    btn("Tes koneksi", test).pack(side="left")
+    btn("Simpan", save).pack(side="left", padx=8)
+    btn("Mulai bot", start, "primary").pack(side="right")
+    btn("Berhenti", stop, "danger").pack(side="right", padx=8)
+
+    # ---- log
+    def clear():
+        box.config(state="normal")
+        box.delete("1.0", "end")
+        box.config(state="disabled")
+
+    s3 = section("Log", ("Bersihkan", clear))
+    s3.pack_configure(fill="both", expand=True)
+    lf = tk.Frame(s3, bg="#0D0818", highlightthickness=1, highlightbackground=LINE)
+    lf.pack(fill="both", expand=True, pady=(6, 8))
+    box = tk.Text(lf, bg="#0D0818", fg=TEXT, font=("Consolas", 9), relief="flat", bd=0, padx=12, pady=10,
+                  wrap="word", state="disabled", height=7, highlightthickness=0, insertbackground=TEXT, selectbackground=VIOLET, cursor="arrow")
+    sb = ttk.Scrollbar(lf, orient="vertical", command=box.yview)
+    box.configure(yscrollcommand=sb.set)
+    sb.pack(side="right", fill="y")
+    box.pack(side="left", fill="both", expand=True)
+    for tag, color in (("ok", OK), ("bad", BAD), ("warn", WARN), ("info", ORCHID), ("dim", MUTED)):
+        box.tag_config(tag, foreground=color)
 
     def pump():
         while not logq.empty():
+            ts, msg, tag = logq.get()
             box.config(state="normal")
-            box.insert("end", logq.get() + "\n")
+            box.insert("end", ts + "  ", "dim")
+            box.insert("end", msg + "\n", (tag,) if tag else ())
             box.see("end")
             box.config(state="disabled")
+        t = bot["t"]
+        state = "off" if not (t and t.is_alive()) else ("stopping" if t.stop_ev.is_set() else "on")
+        if state != bot["state"]:
+            bot["state"] = state
+            set_status(*{"on": ("Bot berjalan", OK), "stopping": ("Menghentikan...", WARN), "off": ("Bot mati", MUTED)}[state])
         root.after(300, pump)
 
+    root.update_idletasks()
+    need = max(root.winfo_reqheight(), 560)
+    root.minsize(620, need)
+    root.geometry(f"{w}x{need}+{(root.winfo_screenwidth() - w) // 2}+{max(0, (root.winfo_screenheight() - need) // 2 - 20)}")
+    root.log = log
+    log("Siap. Isi data, klik Tes koneksi, lalu Mulai bot.", "dim")
+    root.protocol("WM_DELETE_WINDOW", lambda: (stop(), root.destroy()))
     pump()
     root.mainloop()
 

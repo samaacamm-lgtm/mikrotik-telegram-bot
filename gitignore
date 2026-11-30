@@ -1,0 +1,13 @@
+# Berisi token bot dan password router. JANGAN di-commit.
+config.json
+
+# Hasil build
+build/
+dist/
+*.spec
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
