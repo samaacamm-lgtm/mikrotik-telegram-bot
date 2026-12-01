@@ -1,9 +1,13 @@
-# MikroTik Telegram Bot
+<p align="center">
+  <img src="assets/logo.png" width="120" alt="Logo MikroTik Telegram Bot">
+</p>
+
+<h1 align="center">MikroTik Telegram Bot</h1>
 
 Atur router MikroTik dari chat Telegram. Aplikasi desktop Windows (`.exe`) ini menerima perintah singkat seperti `.ip`, `.hotspot`, dan `.cek`, lalu menerjemahkannya menjadi perintah RouterOS lewat API.
 
 ![Python](https://img.shields.io/badge/Python-3.9%2B-7C3AED)
-![Platform](https://img.shields.io/badge/Platform-Windows-4C1D95)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-4C1D95)
 ![RouterOS](https://img.shields.io/badge/RouterOS-6.x-2E1065)
 
 ![Tampilan aplikasi](docs/preview.png)
@@ -12,7 +16,8 @@ Atur router MikroTik dari chat Telegram. Aplikasi desktop Windows (`.exe`) ini m
 
 - [Fitur](#fitur)
 - [Cara kerja](#cara-kerja)
-- [Setup dari awal](#setup-dari-awal)
+- [Setup dari awal (Windows)](#setup-dari-awal-windows)
+- [Setup di Linux](#setup-di-linux)
 - [Daftar perintah](#daftar-perintah)
 - [Batch dan bantuan AI](#batch-dan-bantuan-ai)
 - [Keamanan](#keamanan)
@@ -28,6 +33,7 @@ Atur router MikroTik dari chat Telegram. Aplikasi desktop Windows (`.exe`) ini m
 - `.prompt` membuat teks panduan untuk AI chat apa pun, jadi kamu bisa meminta AI menyusun konfigurasi lalu menempelkan hasilnya ke bot.
 - Hanya ID Telegram yang terdaftar sebagai admin yang dilayani.
 - Antarmuka gelap (hitam dan ungu) dengan log berwarna dan indikator status bot.
+- Berjalan di Windows dan Linux, termasuk mode tanpa GUI untuk server dan Raspberry Pi.
 
 ## Cara kerja
 
@@ -39,7 +45,7 @@ HP (Telegram)  ->  Server Telegram  ->  Aplikasi di PC kamu  ->  MikroTik (API, 
 
 Aplikasi hanya terhubung **keluar** ke Telegram, jadi router tidak perlu dibuka ke internet. PC yang menjalankan aplikasi harus tersambung ke router (jaringan lokal) dan ke internet, dan harus tetap menyala selama bot dipakai.
 
-## Setup dari awal
+## Setup dari awal (Windows)
 
 ### 1. Siapkan Python
 
@@ -119,7 +125,7 @@ Test-NetConnection 192.168.88.1 -Port 8728
 
 ### 6. Jalankan aplikasi
 
-**Opsi A: jadikan `.exe` (disarankan).** Klik dua kali `build_exe.bat`. Skrip ini memasang dependensi dan membuat `dist\MikroTikBot.exe`. Salin exe itu ke mana saja, misalnya Desktop.
+**Opsi A: jadikan `.exe` (disarankan).** Klik dua kali `build_exe.bat`. Skrip ini memasang dependensi dan membuat `dist\MikroTikBot.exe`. Ikon exe diambil otomatis dari `assets/icon.ico`. Salin exe itu ke mana saja, misalnya Desktop.
 
 **Opsi B: jalankan langsung dari Python.**
 
@@ -143,6 +149,73 @@ python mikrotik_bot.py
 3. Di Telegram, buka bot kamu, tekan **Start**, lalu kirim `.help`.
 
 Pengaturan disimpan di `config.json` di samping exe atau skrip. Aplikasi belum menjalankan bot otomatis saat dibuka, jadi klik **Mulai bot** setiap kali.
+
+## Setup di Linux
+
+Cocok untuk PC Linux, mini PC, atau Raspberry Pi yang menyala terus. Langkah 3 (bot Telegram) dan 4 (MikroTik) di bagian Windows berlaku sama. Untuk jaringan, PC tetap butuh jalur ke router dan ke internet. Contoh IP manual sementara (ganti `eth0` dengan nama interface dari `ip link`):
+
+```
+sudo ip addr add 192.168.88.10/24 dev eth0
+ping 192.168.88.1
+nc -vz 192.168.88.1 8728
+```
+
+**Pasang:**
+
+```
+git clone https://github.com/USERNAME/mikrotik-telegram-bot.git
+cd mikrotik-telegram-bot
+./install_linux.sh             # dengan GUI
+./install_linux.sh --no-gui    # server tanpa layar
+```
+
+Skrip mendukung `apt` (Debian, Ubuntu, Raspberry Pi OS), `dnf` (Fedora), dan `pacman` (Arch). Distro lain: pasang `python3` (3.9+), `venv`, `pip`, dan `tkinter` secara manual. Skrip membuat virtualenv `.venv` di folder proyek.
+
+**A. Dengan GUI (desktop Linux)**
+
+```
+./run_gui.sh
+```
+
+Isi pengaturan seperti di Windows (langkah 7).
+
+**B. Tanpa GUI (disarankan untuk server)**
+
+```
+.venv/bin/python mikrotik_bot.py --setup     # isi pengaturan lewat terminal
+.venv/bin/python mikrotik_bot.py --test      # tes koneksi ke MikroTik dan Telegram
+./run_headless.sh                            # jalankan bot (Ctrl+C untuk berhenti)
+```
+
+**C. Jalan otomatis saat boot (systemd)**
+
+```
+./install_service.sh
+systemctl status mikrotik-bot
+journalctl -u mikrotik-bot -f
+sudo systemctl restart mikrotik-bot
+```
+
+Service akan hidup lagi sendiri 10 detik setelah berhenti, termasuk kalau jaringan belum siap saat boot. Jalankan `--setup` dan `--test` dulu, karena `install_service.sh` menolak berjalan tanpa `config.json`.
+
+**D. Satu file program (PyInstaller)**
+
+```
+./build_linux.sh
+./dist/MikroTikBot              # GUI
+./dist/MikroTikBot --nogui      # tanpa GUI
+```
+
+Hasil build hanya cocok untuk arsitektur CPU dan versi glibc yang sama dengan mesin pembuatnya, jadi bangun di mesin tempat program akan dipakai.
+
+**Opsi baris perintah**
+
+| Opsi | Fungsi |
+|---|---|
+| `--nogui` (`--headless`) | Jalan tanpa jendela |
+| `--setup` | Wizard pengisian `config.json` lewat terminal |
+| `--test` | Tes MikroTik dan Telegram, lalu keluar |
+| `--config FILE` | Pakai `config.json` di lokasi lain (atau set variabel `MIKROTIK_BOT_CONFIG`) |
 
 ## Daftar perintah
 
@@ -275,7 +348,7 @@ AI bisa salah. Baca dulu daftar perintahnya sebelum menjalankan, terutama baris 
 
 - **Admin.** Hanya ID di kolom "ID Telegram admin" yang dilayani. Kalau kolomnya kosong, semua perintah ditolak.
 - **User MikroTik khusus.** Jangan pakai `admin` untuk bot. Batasi API ke IP PC dengan `/ip service set api address=...`.
-- **`config.json` menyimpan token dan password apa adanya.** Jangan pernah di-commit ke GitHub (sudah ada di `.gitignore`) dan jangan dibagikan.
+- **`config.json` menyimpan token dan password apa adanya.** Jangan pernah di-commit ke GitHub (sudah ada di `.gitignore`) dan jangan dibagikan. Di Linux file ini otomatis dibuat dengan izin 600 (hanya pemilik yang bisa membaca).
 - Log aplikasi tidak menampilkan argumen perintah, dan token serta password disamarkan (`***`) dalam pesan error. Riwayat chat Telegram tetap menyimpan apa yang kamu ketik, termasuk password.
 - Bot menolak rule `drop` atau `reject` tanpa kondisi, rule `input drop` ke port API-nya sendiri, dan `.service off api`.
 - Pesan lama yang menunggu di Telegram dilewati saat bot dinyalakan, jadi perintah basi tidak dieksekusi.
@@ -298,6 +371,10 @@ AI bisa salah. Baca dulu daftar perintahnya sebelum menjalankan, terutama baris 
 | Bot membalas `⛔ Tidak diizinkan` | ID di kolom admin tidak sama dengan ID akunmu. Pakai angka yang disebut bot |
 | Bot tidak membalas sama sekali | Pesan harus diawali titik, log harus menampilkan "Bot berjalan", dan chat harus dengan bot yang benar |
 | Koneksi bot putus setelah `.iface off` | Interface yang dimatikan adalah yang dipakai PC. Pulihkan lewat Winbox (koneksi MAC) |
+| `No module named 'tkinter'` (Linux) | Pasang `python3-tk` (`sudo apt install python3-tk`), atau pakai `--nogui` |
+| `no display name and no $DISPLAY` (Linux) | Tidak ada layar grafis. Pakai `--nogui` atau service systemd |
+| Service systemd tidak mau jalan | Lihat `journalctl -u mikrotik-bot -n 50`, pastikan `config.json` ada dan `--test` berhasil |
+| `GLIBC_x.xx not found` saat menjalankan hasil build | Binary hanya cocok untuk glibc dan arsitektur mesin pembuatnya. Build ulang di mesin tujuan atau pakai `run_gui.sh` |
 
 ## Struktur proyek dan pengembangan
 
@@ -305,9 +382,19 @@ AI bisa salah. Baca dulu daftar perintahnya sebelum menjalankan, terutama baris 
 .
 ├── mikrotik_bot.py        # seluruh aplikasi (GUI, bot Telegram, perintah)
 ├── requirements.txt       # requests, routeros-api, pyinstaller
-├── build_exe.bat          # membuat dist\MikroTikBot.exe
+├── build_exe.bat          # Windows: membuat dist\MikroTikBot.exe
+├── install_linux.sh       # Linux: pasang dependensi dan virtualenv
+├── run_gui.sh             # Linux: jalankan dengan GUI
+├── run_headless.sh        # Linux: jalankan tanpa GUI
+├── install_service.sh     # Linux: pasang sebagai service systemd
+├── mikrotik-bot.service   # templat service systemd
+├── build_linux.sh         # Linux: membuat dist/MikroTikBot
 ├── config.example.json    # contoh isi config.json
 ├── .gitignore
+├── assets/
+│   ├── logo.svg           # logo (vektor)
+│   ├── logo.png           # logo 512 px, dipakai di README
+│   └── icon.ico           # ikon .exe (16 sampai 256 px)
 └── docs/
     └── preview.png        # tangkapan layar untuk README
 ```
@@ -324,6 +411,7 @@ Akses router memakai pustaka [`routeros-api`](https://pypi.org/project/RouterOS-
 
 - Diuji langsung pada MikroTik hAP (mipsbe) dengan RouterOS 6.49.17: koneksi API, bot Telegram, `.help`, `.ip`, `.hotspot`, dan `.cmd ... print`.
 - Perintah lainnya diuji dengan router simulasi, bukan perangkat asli. Perilaku bisa berbeda di versi atau perangkat lain. Kalau menemukan perintah yang error, buka **Issues** dan sertakan teks balasan bot (tanpa token atau password).
+- Versi Linux (skrip pemasangan, `--nogui`, `--setup`, `--test`, penghentian dengan sinyal, dan build PyInstaller) diuji di Ubuntu 24.04 x86_64, termasuk GUI yang dijalankan di layar virtual. Belum diuji di Raspberry Pi atau CPU ARM, dan `install_service.sh` belum diuji pada systemd asli.
 - `.wifi ssid` dan `.wifi pass` memakai struktur RouterOS 6 (`/interface wireless`). Di RouterOS 7 hanya daftar client yang dicoba.
 
 ---

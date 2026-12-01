@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A1655"/>
+      <stop offset="1" stop-color="#09060F"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- antena -->
+  <g stroke="#A78BFA" stroke-width="22" stroke-linecap="round">
+    <line x1="170" y1="252" x2="170" y2="138"/>
+    <line x1="342" y1="252" x2="342" y2="138"/>
+  </g>
+  <circle cx="170" cy="126" r="20" fill="#A78BFA"/>
+  <circle cx="342" cy="126" r="20" fill="#A78BFA"/>
+  <!-- badan router -->
+  <rect x="84" y="240" width="344" height="156" rx="38" fill="#7C3AED"/>
+  <!-- prompt terminal >_ -->
+  <g fill="none" stroke="#09060F" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="158,292 208,322 158,352"/>
+    <line x1="238" y1="356" x2="306" y2="356"/>
+  </g>
+  <!-- lampu indikator -->
+  <circle cx="374" cy="318" r="14" fill="#E9E3FA"/>
+</svg>

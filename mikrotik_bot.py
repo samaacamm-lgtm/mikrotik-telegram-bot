@@ -5,7 +5,7 @@ import requests
 import routeros_api
 
 BASE = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
-CFG_FILE = os.path.join(BASE, "config.json")
+CFG_FILE = os.environ.get("MIKROTIK_BOT_CONFIG") or os.path.join(BASE, "config.json")
 DEFAULT_CFG = {"token": "", "admins": "", "host": "192.168.88.1", "port": "8728",
                "user": "admin", "password": "", "ssl": False}
 
@@ -21,6 +21,10 @@ def load_cfg():
 def save_cfg(cfg):
     with open(CFG_FILE, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
+    try:  # berisi token dan password: hanya pemilik file yang boleh membaca (Linux/macOS)
+        os.chmod(CFG_FILE, 0o600)
+    except OSError:
+        pass
 
 
 # ------------------------------------------------------------------ MikroTik
@@ -1100,6 +1104,61 @@ class Bot(threading.Thread):
 
 
 # ------------------------------------------------------------------ GUI
+# Logo (PNG, base64) supaya jendela punya ikon tanpa file tambahan. Sumber: assets/logo.svg
+LOGO_64 = (
+    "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"
+    "xJd2xlPjfwyClWSoFN0sAAAAAElFTkSuQmCC"
+)
+LOGO_44 = (
+    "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"
+)
+
+
 def main():
     import ctypes
     import tkinter as tk
@@ -1112,9 +1171,15 @@ def main():
     UI, UI_B, UI_S = ("Segoe UI", 10), ("Segoe UI Semibold", 10), ("Segoe UI", 9)
 
     cfg = load_cfg()
+    R.cfg = cfg
     root = tk.Tk()
     root.title("MikroTik Telegram Bot")
     root.configure(bg=BG)
+    root.icon_img, root.logo_img = tk.PhotoImage(data=LOGO_64), tk.PhotoImage(data=LOGO_44)  # simpan referensi
+    try:
+        root.iconphoto(True, root.icon_img)
+    except tk.TclError:
+        pass
     w, h = 680, 700
     root.geometry(f"{w}x{h}+{(root.winfo_screenwidth() - w) // 2}+{max(0, (root.winfo_screenheight() - h) // 2 - 20)}")
     try:  # title bar gelap (Windows 10/11)
@@ -1154,8 +1219,9 @@ def main():
     # ---- header: satu-satunya elemen yang dibuat mencolok
     head = tk.Canvas(root, height=80, bg=BG, highlightthickness=0)
     head.pack(fill="x")
-    head.create_text(26, 30, anchor="w", text="MikroTik Telegram Bot", fill="#FFFFFF", font=("Segoe UI Semibold", 18))
-    head.create_text(27, 56, anchor="w", text="Atur router MikroTik dari chat Telegram", fill="#C4B5FD", font=UI)
+    head.create_image(24, 40, anchor="w", image=root.logo_img)
+    head.create_text(80, 30, anchor="w", text="MikroTik Telegram Bot", fill="#FFFFFF", font=("Segoe UI Semibold", 18))
+    head.create_text(81, 56, anchor="w", text="Atur router MikroTik dari chat Telegram", fill="#C4B5FD", font=UI)
     head.create_rectangle(0, 78, 4000, 80, fill=VIOLET, outline=VIOLET)
     dot = head.create_oval(0, 0, 0, 0, fill=MUTED, outline="")
     stxt = head.create_text(0, 0, anchor="e", text="Bot mati", fill=TEXT, font=UI_B)
@@ -1355,5 +1421,93 @@ def main():
     root.mainloop()
 
 
-if __name__ == "__main__":
+# ------------------------------------------------------------------ CLI / mode tanpa GUI
+def setup_cli():
+    """Isi config.json lewat terminal (untuk server tanpa layar)."""
+    import getpass
+    cfg = load_cfg()
+    print(f"Pengaturan disimpan di: {CFG_FILE}\nTekan Enter untuk mempertahankan nilai di dalam [ ].\n")
+
+    def ask(label, key, secret=False):
+        cur = str(cfg.get(key, ""))
+        shown = "tersimpan" if secret and cur else cur
+        val = (getpass.getpass if secret else input)(f"{label} [{shown}]: ").strip()
+        if val:
+            cfg[key] = val
+    ask("Bot token", "token", True)
+    ask("ID Telegram admin (pisah koma)", "admins")
+    ask("IP router", "host")
+    ask("Port API", "port")
+    ask("Username router", "user")
+    ask("Password router", "password", True)
+    ans = input(f"Pakai API-SSL? y/n [{'y' if cfg.get('ssl') else 'n'}]: ").strip().lower()
+    if ans:
+        cfg["ssl"] = ans in ("y", "ya", "yes")
+    save_cfg(cfg)
+    print("\nTersimpan. Tes dengan: --test   |   Jalankan dengan: --nogui")
+
+
+def test_cli():
+    cfg = load_cfg()
+    R.cfg = cfg
+    R.reset()
+    try:
+        print("✔ MikroTik :", c_info([]).splitlines()[0])
+    except Exception as e:
+        print("✘ MikroTik :", scrub(e))
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{cfg['token']}/getMe", timeout=15).json()
+        print("✔ Telegram : @" + r["result"]["username"] if r.get("ok") else "✘ Telegram : " + str(r.get("description")))
+    except Exception as e:
+        print("✘ Telegram :", str(e).replace(str(cfg["token"]), "***"))
+
+
+def run_headless():
+    import signal
+    cfg = load_cfg()
+    R.cfg = cfg
+    R.reset()
+    if not cfg["token"] or not str(cfg["admins"]).strip():
+        sys.exit(f"Config belum lengkap. Isi token dan admins di {CFG_FILE} atau jalankan: --setup")
+
+    def log(msg):
+        print(time.strftime("%Y-%m-%d %H:%M:%S  ") + msg, flush=True)
+    bot, done = Bot(cfg, log), threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: done.set())
+    log(f"Mode tanpa GUI. Config: {CFG_FILE}")
+    try:
+        log("✔ Terhubung ke MikroTik: " + c_info([]).splitlines()[0])
+    except Exception as e:
+        log(f"✘ MikroTik belum terjangkau: {scrub(e)} (bot tetap jalan dan mencoba lagi saat ada perintah)")
+    bot.start()
+    while not done.is_set() and bot.is_alive():
+        done.wait(0.5)
+    bot.stop_ev.set()
+    if not done.is_set():  # bot berhenti sendiri (mis. token salah / Telegram tidak terjangkau)
+        sys.exit(1)
+    log("Dihentikan.")
+
+
+def cli():
+    import argparse
+    global CFG_FILE
+    ap = argparse.ArgumentParser(prog="mikrotik_bot", description="MikroTik Telegram Bot")
+    ap.add_argument("--nogui", "--headless", action="store_true", help="jalan tanpa jendela (server, Raspberry Pi, service)")
+    ap.add_argument("--setup", action="store_true", help="isi config.json lewat terminal")
+    ap.add_argument("--test", action="store_true", help="tes koneksi ke MikroTik dan Telegram, lalu keluar")
+    ap.add_argument("--config", metavar="FILE", help="lokasi config.json (bawaan: di samping program)")
+    a = ap.parse_args()
+    if a.config:
+        CFG_FILE = os.path.abspath(a.config)
+    if a.setup:
+        return setup_cli()
+    if a.test:
+        return test_cli()
+    if a.nogui:
+        return run_headless()
     main()
+
+
+if __name__ == "__main__":
+    cli()
