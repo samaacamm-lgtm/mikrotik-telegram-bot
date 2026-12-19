@@ -1,0 +1,60 @@
+name: Release
+
+# Jalan otomatis saat tag versi (v*) di-push, atau manual lewat tab Actions
+# untuk mengisi exe ke release yang sudah ada (contoh: v1.0.0).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag release yang akan diisi exe-nya (contoh: v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Pasang Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Pasang dependensi
+        run: python -m pip install -r requirements.txt
+
+      - name: Bangun MikroTikBot.exe
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name MikroTikBot --icon assets/icon.ico mikrotik_bot.py
+
+      - name: Buat checksum SHA256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/MikroTikBot.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  MikroTikBot.exe" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+
+      - name: Isi atau buat release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Release sudah ada: hanya tambahkan file, isi catatannya tidak diubah
+            gh release upload "$TAG" dist/MikroTikBot.exe dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/MikroTikBot.exe dist/SHA256SUMS.txt \
+              --title "MikroTik Telegram Bot $TAG" --generate-notes
+          fi
